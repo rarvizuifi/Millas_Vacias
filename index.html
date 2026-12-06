@@ -1,0 +1,1346 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TransMex | Simulador de Minimización de Millas Vacías</title>
+    <!-- Plotly, PapaParse y SheetJS (soporte CSV y Excel .xlsx/.xls) -->
+    <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script>
+        window.MathJax = {
+            tex: {
+                inlineMath: [['$', '$'], ['\\(', '\\)']],
+                displayMath: [['$$', '$$'], ['\\[', '\\]']]
+            }
+        };
+    </script>
+    <script id="MathJax-script" async src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
+    <style>
+        .econ-hidden .econ-only { display: none !important; }
+        :root {
+            --bg-main: #f1f5f9;
+            --bg-card: #ffffff;
+            --text-primary: #0f172a;
+            --text-secondary: #475569;
+            --border-color: #cbd5e1;
+            --brand-blue: #1e40af;
+            --brand-teal: #0d9488;
+            --brand-amber: #d97706;
+            --brand-red: #dc2626;
+            --shadow: 0 2px 8px rgba(15, 23, 42, 0.06);
+        }
+
+        body.dark-mode {
+            --bg-main: #0b1120;
+            --bg-card: #1e293b;
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --border-color: #334155;
+            --brand-blue: #60a5fa;
+            --shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        html, body {
+            max-width: 100%;
+            overflow-x: hidden;
+            background-color: var(--bg-main);
+            color: var(--text-primary);
+            line-height: 1.45;
+        }
+
+        header {
+            background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+            color: #ffffff;
+            padding: 1.1rem 1.5rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+        }
+
+        .header-title h1 { font-size: 1.25rem; font-weight: 700; }
+        .header-title p { font-size: 0.82rem; color: #cbd5e1; }
+        .header-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+        .btn {
+            padding: 0.45rem 0.85rem;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            font-size: 0.82rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        .btn-teal { background: #0d9488; color: #fff; }
+        .btn-teal:hover { background: #0f766e; }
+        .btn-primary { background: #2563eb; color: #fff; }
+        .btn-primary:hover { background: #1d4ed8; }
+        .btn-outline { background: rgba(255,255,255,0.12); color: #fff; border-color: rgba(255,255,255,0.25); }
+        .btn-secondary { background: var(--bg-main); color: var(--text-primary); border-color: var(--border-color); }
+
+        .container {
+            width: 100%;
+            max-width: 1380px;
+            margin: 0 auto;
+            padding: 1.25rem;
+        }
+
+        /* Semáforo de Región Operativa */
+        .region-banner {
+            border-radius: 10px;
+            padding: 1.1rem 1.35rem;
+            margin-bottom: 1.25rem;
+            border-left: 6px solid #2563eb;
+            background-color: #eff6ff;
+            color: #1e3a8a;
+            box-shadow: var(--shadow);
+            transition: all 0.3s ease;
+        }
+        .region-banner.green { background-color: #ecfdf5; border-left-color: #059669; color: #065f46; }
+        .region-banner.blue  { background-color: #eff6ff; border-left-color: #2563eb; color: #1e3a8a; }
+        .region-banner.amber { background-color: #fffbeb; border-left-color: #d97706; color: #92400e; }
+        .region-banner.red   { background-color: #fef2f2; border-left-color: #dc2626; color: #991b1b; }
+
+        body.dark-mode .region-banner.green { background: rgba(5, 150, 105, 0.18); color: #6ee7b7; }
+        body.dark-mode .region-banner.blue  { background: rgba(37, 99, 235, 0.18); color: #93c5fd; }
+        body.dark-mode .region-banner.amber { background: rgba(217, 119, 6, 0.18); color: #fcd34d; }
+        body.dark-mode .region-banner.red   { background: rgba(220, 38, 38, 0.18); color: #fca5a5; }
+
+        .region-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            margin-bottom: 0.35rem;
+        }
+        .region-badge {
+            font-size: 0.76rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            padding: 0.2rem 0.65rem;
+            border-radius: 999px;
+            background: rgba(255,255,255,0.75);
+            color: inherit;
+        }
+        body.dark-mode .region-badge { background: rgba(15,23,42,0.6); }
+
+        .region-title { font-size: 1.06rem; font-weight: 800; }
+        .region-desc { font-size: 0.87rem; margin-bottom: 0.45rem; }
+        .region-action {
+            font-size: 0.86rem;
+            font-weight: 700;
+            padding-top: 0.4rem;
+            border-top: 1px solid rgba(0,0,0,0.08);
+        }
+
+        /* Grids anti-desbordamiento */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 1.1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .sim-main-grid {
+            display: grid;
+            grid-template-columns: 360px minmax(0, 1fr);
+            gap: 1.1rem;
+            margin-bottom: 1.25rem;
+        }
+
+        @media (max-width: 1024px) {
+            .grid-2, .sim-main-grid { grid-template-columns: minmax(0, 1fr); }
+        }
+
+        .card {
+            min-width: 0;
+            overflow: hidden;
+            background-color: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 1.1rem;
+            box-shadow: var(--shadow);
+        }
+
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.4rem;
+            margin-bottom: 0.7rem;
+            padding-bottom: 0.5rem;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        .card-title { font-size: 0.95rem; font-weight: 700; }
+        .card-sub { font-size: 0.78rem; color: var(--text-secondary); margin-bottom: 0.6rem; }
+
+        .dropzone {
+            border: 2px dashed var(--border-color);
+            border-radius: 8px;
+            padding: 0.85rem;
+            text-align: center;
+            cursor: pointer;
+            font-size: 0.83rem;
+            margin-bottom: 0.6rem;
+            transition: border-color 0.2s, background-color 0.2s;
+        }
+        .dropzone:hover {
+            border-color: var(--brand-blue);
+            background-color: rgba(37, 99, 235, 0.04);
+        }
+
+        .file-meta {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        select {
+            padding: 0.32rem 0.5rem;
+            border-radius: 5px;
+            border: 1px solid var(--border-color);
+            background: var(--bg-main);
+            color: var(--text-primary);
+            font-size: 0.8rem;
+        }
+
+        /* KPIs Financieros */
+        .kpi-grid {
+            display: grid;
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+            gap: 0.9rem;
+            margin-bottom: 1.25rem;
+        }
+        @media (max-width: 920px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 520px) { .kpi-grid { grid-template-columns: minmax(0, 1fr); } }
+
+        .kpi-card {
+            min-width: 0;
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-left: 4px solid var(--brand-blue);
+            border-radius: 8px;
+            padding: 0.85rem 1rem;
+            box-shadow: var(--shadow);
+        }
+        .kpi-card.teal { border-left-color: var(--brand-teal); }
+        .kpi-card.amber { border-left-color: var(--brand-amber); }
+        .kpi-card.red { border-left-color: var(--brand-red); }
+
+        .kpi-label { font-size: 0.73rem; text-transform: uppercase; font-weight: 700; color: var(--text-secondary); }
+        .kpi-value { font-size: 1.32rem; font-weight: 800; margin: 0.2rem 0; }
+        .kpi-sub { font-size: 0.76rem; color: var(--text-secondary); }
+
+        /* Sliders Ejecutivos */
+        .control-group { margin-bottom: 0.95rem; }
+        .control-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.82rem;
+            font-weight: 700;
+            margin-bottom: 0.2rem;
+        }
+        .control-val { font-family: monospace; color: var(--brand-blue); font-weight: 800; }
+        .control-help { font-size: 0.73rem; color: var(--text-secondary); margin-top: 0.15rem; }
+        .param-tech-tag { font-family: monospace; font-size: 0.7rem; color: var(--text-secondary); opacity: 0.85; }
+        input[type="range"] { width: 100%; accent-color: var(--brand-blue); cursor: pointer; }
+
+        .chart-box { width: 100%; height: 310px; }
+
+        table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        th, td { padding: 0.55rem 0.65rem; text-align: left; border-bottom: 1px solid var(--border-color); }
+        th { background: var(--bg-main); font-weight: 700; }
+        .mono { font-family: monospace; }
+
+        /* Acordeón Matemático al final */
+        details.math-accordion {
+            background: var(--bg-card);
+            border: 1px solid var(--border-color);
+            border-radius: 10px;
+            padding: 1rem 1.25rem;
+            margin-top: 1.25rem;
+            box-shadow: var(--shadow);
+        }
+        details.math-accordion summary {
+            font-size: 0.96rem;
+            font-weight: 700;
+            cursor: pointer;
+            color: var(--brand-blue);
+            list-style: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        details.math-accordion summary::-webkit-details-marker { display: none; }
+        .math-content {
+            margin-top: 1rem;
+            padding-top: 1rem;
+            border-top: 1px solid var(--border-color);
+            font-size: 0.86rem;
+            color: var(--text-primary);
+        }
+        .math-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+            gap: 1rem;
+            margin-top: 0.75rem;
+        }
+        .math-box {
+            background: var(--bg-main);
+            padding: 0.9rem;
+            border-radius: 8px;
+            border-left: 3px solid var(--brand-blue);
+            overflow-x: auto;
+        }
+        .math-box h4 { font-size: 0.88rem; margin-bottom: 0.4rem; color: var(--brand-blue); }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="header-title">
+        <h1>TransMex Inc. | Simulador Operativo de Millas Vacías</h1>
+        <p>Minimización de Millas Vacías, Diagnóstico de Palancas y Asignación Acotada · Parte económica opcional</p>
+    </div>
+    <div class="header-actions">
+        <button class="btn btn-teal" onclick="loadDemoDatasets()">Cargar Datos Demo</button>
+        <button class="btn btn-primary" onclick="exportReportJSON()">Exportar Reporte JSON</button>
+        <button class="btn btn-outline" id="btn-toggle-econ" onclick="toggleEconomics()">Mostrar Parte Económica</button>
+        <button class="btn btn-outline" onclick="toggleTheme()">Tema Claro/Oscuro</button>
+    </div>
+</header>
+
+<div class="container econ-hidden" id="main-container">
+
+    <!-- ==================== 1. CARGA DE BASES DE DATOS ==================== -->
+    <div class="grid-2">
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">1A. Base_de_datos (Operación Histórica)</span>
+                <span id="status-hist" style="font-size:0.76rem; font-weight:700; color:var(--brand-blue);">Modo Demo</span>
+            </div>
+            <label class="dropzone" id="dz-hist" for="file-hist" style="display:block;">
+                <strong>Arrastra aquí <code>Base_de_datos</code> (.csv o .xlsx)</strong> o haz clic para subir
+                <input type="file" id="file-hist" accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFileUpload(event, 'hist')">
+            </label>
+            <div class="file-meta">
+                <span>Columna: <select id="col-hist" onchange="reprocessColumn('hist')"></select></span>
+                <span id="count-hist">N = 0</span>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">1B. Base_de_datos_geneticos (Optimizado AG)</span>
+                <span id="status-ag" style="font-size:0.76rem; font-weight:700; color:var(--brand-teal);">Modo Demo</span>
+            </div>
+            <label class="dropzone" id="dz-ag" for="file-ag" style="display:block;">
+                <strong>Arrastra aquí <code>Base_de_datos_geneticos</code> (.csv o .xlsx)</strong> o haz clic para subir
+                <input type="file" id="file-ag" accept=".csv,.xlsx,.xls,.txt" style="display:none" onchange="handleFileUpload(event, 'ag')">
+            </label>
+            <div class="file-meta">
+                <span>Columna: <select id="col-ag" onchange="reprocessColumn('ag')"></select></span>
+                <span id="count-ag">N = 0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 2. SEMÁFORO DE REGIÓN Y RECOMENDACIÓN ==================== -->
+    <div id="region-banner" class="region-banner blue">
+        <div class="region-top">
+            <span class="region-title" id="reg-title">Analizando Región Operativa...</span>
+            <span class="region-badge" id="reg-badge">ESTADO DEL SISTEMA</span>
+        </div>
+        <div class="region-desc" id="reg-desc">Calculando millas vacías...</div>
+        <div class="region-action" id="reg-action">Recomendación: --</div>
+    </div>
+
+    <!-- ==================== 3. KPIs OPERATIVOS: MILLAS VACÍAS ==================== -->
+    <div class="kpi-grid">
+        <div class="kpi-card red">
+            <div class="kpi-label">Millas Vacías Históricas (Mensual)</div>
+            <div class="kpi-value" id="kpi-op-base">-- mi</div>
+            <div class="kpi-sub" id="kpi-op-base-sub">-- mi/viaje</div>
+        </div>
+        <div class="kpi-card">
+            <div class="kpi-label">Millas Vacías Proyectadas (Mensual)</div>
+            <div class="kpi-value" id="kpi-op-curr">-- mi</div>
+            <div class="kpi-sub" id="kpi-op-curr-sub">-- mi/viaje</div>
+        </div>
+        <div class="kpi-card teal">
+            <div class="kpi-label">Millas Vacías Evitadas (Mensual)</div>
+            <div class="kpi-value" id="kpi-op-red">-- mi</div>
+            <div class="kpi-sub" id="kpi-op-red-sub">Reducción: --%</div>
+        </div>
+        <div class="kpi-card amber">
+            <div class="kpi-label">Viajes Largos Bloqueados</div>
+            <div class="kpi-value" id="kpi-op-blocked">--%</div>
+            <div class="kpi-sub" id="kpi-op-blocked-sub">Traslados vacíos &gt; V_max</div>
+        </div>
+    </div>
+
+    <!-- ==================== PANEL ECONÓMICO (botón del encabezado) ==================== -->
+    <div class="econ-only" id="econ-panel">
+        <div class="card" style="margin-bottom:1.25rem; border-left:5px solid var(--brand-amber);">
+            <div class="card-header">
+                <span class="card-title">💲 Parte Económica: Rentabilidad, Gastos y Ahorro</span>
+                <span style="font-size:0.76rem; color:var(--text-secondary);">Modifica el costo por milla y los resultados se recalculan</span>
+            </div>
+            <div class="kpi-grid">
+                <div class="kpi-card red">
+                    <div class="kpi-label">Gasto Histórico Base (Mensual)</div>
+                    <div class="kpi-value" id="kpi-base-usd">$-- USD</div>
+                    <div class="kpi-sub" id="kpi-base-miles">-- mi vacías totales/mes</div>
+                </div>
+                <div class="kpi-card">
+                    <div class="kpi-label">Gasto Proyectado Actual (Mensual)</div>
+                    <div class="kpi-value" id="kpi-curr-usd">$-- USD</div>
+                    <div class="kpi-sub" id="kpi-curr-miles">Promedio: -- mi/viaje</div>
+                </div>
+                <div class="kpi-card teal">
+                    <div class="kpi-label">Ahorro Neto Mensual</div>
+                    <div class="kpi-value" id="kpi-save-usd">$-- USD</div>
+                    <div class="kpi-sub" id="kpi-save-pct">Reducción de gasto: --%</div>
+                </div>
+                <div class="kpi-card amber">
+                    <div class="kpi-label">Impacto Anualizado (12 Meses)</div>
+                    <div class="kpi-value" id="kpi-annual-usd">$-- USD</div>
+                    <div class="kpi-sub">Ahorro proyectado a 12 meses</div>
+                </div>
+            </div>
+            <div class="grid-2" style="margin-bottom:0.9rem;">
+                <div>
+                    <div class="control-group">
+                        <div class="control-header">
+                            <span>Costo Directo por Milla Vacía (USD/mi)</span>
+                            <span class="control-val" id="val-cost">$1.25 / mi</span>
+                        </div>
+                        <input type="range" id="sl-cost" min="0.70" max="2.50" step="0.05" value="1.25" oninput="updateSimulation()">
+                        <div class="control-help">Incluye diésel, desgaste, operador y mantenimiento por milla sin ingreso.</div>
+                    </div>
+                    <div style="overflow-x:auto;">
+                        <table>
+                            <thead><tr><th>Indicador Económico</th><th>Histórico</th><th>AG</th><th>Simulado</th><th>Impacto</th></tr></thead>
+                            <tbody id="summary-econ-body"></tbody>
+                        </table>
+                    </div>
+                </div>
+                <div>
+                    <div class="card-sub">Rentabilidad por palanca: ahorro mensual adicional (USD) al mejorar 10 pts cada palanca.</div>
+                    <div id="chart-elas-usd" class="chart-box"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 4. SIMULADOR Y RADIOGRAFÍA VISUAL ==================== -->
+    <div class="sim-main-grid">
+        <!-- Panel de Palancas Operativas -->
+        <div class="card">
+            <div class="card-header">
+                <span class="card-title">Palancas para Minimizar Millas Vacías</span>
+                <button class="btn btn-secondary" style="padding:0.2rem 0.55rem; font-size:0.75rem;" onclick="resetSimulatorToAG()">Calibración AG</button>
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Volumen Mensual de Servicios (Flota)</span>
+                    <span class="control-val" id="val-trips">12,000 viajes</span>
+                </div>
+                <input type="range" id="sl-trips" min="1000" max="50000" step="500" value="12000" oninput="updateSimulation()">
+                <div class="control-help">Total de despachos ejecutados por la flota al mes.</div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Límite Máximo Permitido V_max (mi)</span>
+                    <span class="control-val" id="val-vmax">150 mi</span>
+                </div>
+                <input type="range" id="sl-vmax" min="25" max="350" step="5" value="150" oninput="updateSimulation()">
+                <div class="control-help">Regla de despacho: bloquea traslados vacíos superiores a este umbral.</div>
+            </div>
+
+            <hr style="border:0; border-top:1px solid var(--border-color); margin:0.8rem 0;">
+
+            <!-- Palancas Operativas (0 a 100 pts) -->
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Agilidad de Reenganche en Patio</span>
+                    <span class="control-val" id="val-idx-alpha">50 / 100 pts</span>
+                </div>
+                <input type="range" id="sl-idx-alpha" min="0" max="100" step="1" value="50" oninput="updateSimulation()">
+                <div class="control-help">0 = alta demora al salir vacío de terminal | 100 = encadenamiento inmediato. <span class="param-tech-tag" id="tag-alpha">(α = 0.00)</span></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Penalización por Distancia Vacía</span>
+                    <span class="control-val" id="val-idx-l1">50 / 100 pts</span>
+                </div>
+                <input type="range" id="sl-idx-l1" min="0" max="100" step="1" value="50" oninput="updateSimulation()">
+                <div class="control-help">0 = despacho tolera millas vacías | 100 = castiga cada milla y fuerza retornos cercanos. <span class="param-tech-tag" id="tag-l1">(λ₁ = 0.020)</span></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Estabilidad de Flota Regional</span>
+                    <span class="control-val" id="val-idx-l2">60 / 100 pts</span>
+                </div>
+                <input type="range" id="sl-idx-l2" min="0" max="100" step="1" value="60" oninput="updateSimulation()">
+                <div class="control-help">Evita que la flota se divida entre camiones eficientes y camiones atrapados en rutas largas. <span class="param-tech-tag" id="tag-l2">(λ₂ = 0.0)</span></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-header">
+                    <span>Freno a Traslados Extremos (&gt;200 mi)</span>
+                    <span class="control-val" id="val-idx-l4">50 / 100 pts</span>
+                </div>
+                <input type="range" id="sl-idx-l4" min="0" max="100" step="1" value="50" oninput="updateSimulation()">
+                <div class="control-help">0 = permite reposicionamientos muy largos | 100 = frena traslados extremos. <span class="param-tech-tag" id="tag-l4">(λ₄ = 3e-10)</span></div>
+            </div>
+        </div>
+
+        <!-- 4 Gráficas Ejecutivas (2x2 sin desbordamiento) -->
+        <div class="grid-2" style="margin-bottom:0;">
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">1. Perfil de Viajes Vacíos (% de la Flota)</span>
+                </div>
+                <div class="card-sub">Muestra dónde se concentran los viajes y qué porcentaje bloquea la regla V_max.</div>
+                <div id="chart-pdf" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">2. Millas Vacías Evitadas por Palanca (+10 pts)</span>
+                </div>
+                <div class="card-sub">Millas vacías mensuales adicionales que se evitan al mejorar 10 pts cada palanca operativa.</div>
+                <div id="chart-elas" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">3. Curva de Fricción Operativa</span>
+                </div>
+                <div class="card-sub">El punto más bajo indica la distancia hacia donde tiende a estabilizarse la flota.</div>
+                <div id="chart-ham" class="chart-box"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-header">
+                    <span class="card-title">4. Asignación Óptima de Millas Vacías (Matriz C^{N×N})</span>
+                    <button class="btn btn-primary" style="padding:0.2rem 0.55rem; font-size:0.75rem;" onclick="updateSimulation()">Simular Lote</button>
+                </div>
+                <div class="card-sub" id="matrix-sub">Calculando asignación óptima con enlaces &gt; V_max bloqueados...</div>
+                <div id="chart-matrix" class="chart-box"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== 5. TABLA COMPARATIVA ==================== -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">Comparativo de Millas Vacías: Operación Histórica vs. Optimización (AG / Modelo)</span>
+            <span id="grad-norm" style="font-size:0.78rem; font-family:monospace; color:var(--text-secondary);">Precisión calibración: --</span>
+        </div>
+        <div style="overflow-x:auto;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Indicador Operativo</th>
+                        <th>Operación Histórica (Base_de_datos)</th>
+                        <th>Optimizado AG (Base_de_datos_geneticos)</th>
+                        <th>Escenario Simulado Actual</th>
+                        <th>Impacto vs. Histórico</th>
+                    </tr>
+                </thead>
+                <tbody id="summary-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ==================== 6. PESTAÑA DESPLEGABLE: ECUACIONES REALES ==================== -->
+    <details class="math-accordion" id="math-details">
+        <summary>
+            <span>📐 Ver Fundamento Matemático y Ecuaciones Reales (Máxima Entropía y Elasticidades)</span>
+            <span style="font-size:0.8rem; font-weight:600;">Clic para desplegar / ocultar ▼</span>
+        </summary>
+        <div class="math-content">
+            <p>Para el equipo técnico y de modelación, las palancas ejecutivas de $0$ a $100$ puntos se mapean de forma biyectiva hacia los multiplicadores de Lagrange del modelo de <strong>Máxima Entropía (MaxEnt)</strong> calibrado sobre los registros empíricos con desplazamiento regularizador $\epsilon = 1.0\text{ mi}$:</p>
+            <div class="math-grid">
+                <div class="math-box">
+                    <h4>1. Distribución de Gibbs-Boltzmann y Hamiltoniano</h4>
+                    <p>La densidad de probabilidad de observar $V \ge 0$ millas vacías bajo restricciones de momentos es:</p>
+                    $$P(V) = \frac{1}{Z(\boldsymbol{\theta})} \exp\big(-H(V)\big)$$
+                    $$H(V) = -\alpha \ln(V + \epsilon) + \lambda_1 V + \lambda_2 V^2 + \lambda_3 V^3 + \lambda_4 V^4$$
+                    <p>donde $Z(\boldsymbol{\theta}) = \int_0^\infty e^{-H(V)}\,dV$ se evalúa mediante estabilización <em>Log-Sum-Exp</em>.</p>
+                </div>
+                <div class="math-box">
+                    <h4>2. Calibración Dual Convexa</h4>
+                    <p>Los parámetros $\boldsymbol{\theta} = (\alpha, \lambda_1, \dots, \lambda_4)$ minimizan el funcional dual estricto:</p>
+                    $$\mathcal{J}(\boldsymbol{\theta}) = \ln Z(\boldsymbol{\theta}) - \alpha \langle \ln(V+\epsilon)\rangle_{\text{emp}} + \sum_{k=1}^4 \lambda_k \langle V^k \rangle_{\text{emp}}$$
+                    <p>Garantizando unicidad global de solución y ajuste exacto de momentos.</p>
+                </div>
+                <div class="math-box">
+                    <h4>3. Elasticidades Adimensionales ($E_{\theta_i}$)</h4>
+                    <p>En el régimen interior ($V_0 > 0$) donde $H'(V_0) = 0$ y $K(V_0) = H''(V_0) > 0$, la sensibilidad relativa de la moda operativa es:</p>
+                    $$E_{\theta_i} = \frac{\theta_i}{V_0}\frac{\partial V_0}{\partial \theta_i} = -\frac{\theta_i}{V_0 K(V_0)}\frac{\partial H'(V_0)}{\partial \theta_i}$$
+                    <p>Cuando $V_0 = 0$ (colapso en frontera), la sensibilidad se evalúa sobre la media $\frac{\theta_i}{\langle V \rangle}\frac{\partial \langle V \rangle}{\partial \theta_i}$ y se monetiza multiplicando por el volumen de flota y la tarifa USD/mi.</p>
+                </div>
+                <div class="math-box">
+                    <h4>4. Corte Entrópico y Matriz $C^{N \times N}$</h4>
+                    <p>Para podar el espacio combinatorio de asignación sin sacrificar masa de probabilidad significativa, se define el umbral $V_{\max}$ tal que $1 - F(V_{\max}) \le \delta$, construyendo la matriz energética acotada:</p>
+                    $$C_{ij} = \begin{cases} H(V_{ij}) & \text{si } V_{ij} \le V_{\max} \\ +\infty & \text{si } V_{ij} > V_{\max} \end{cases}$$
+                    <p>Resuelta en $\mathcal{O}(N^3)$ mediante el Algoritmo Húngaro como cota teórica frente al Algoritmo Genético.</p>
+                </div>
+            </div>
+        </div>
+    </details>
+
+</div>
+
+<script>
+// ============================================================================
+// ESTADO GLOBAL Y MAPEO DE ESCALA EJECUTIVA (0-100) <-> PARÁMETROS FÍSICOS
+// ============================================================================
+let state = {
+    rawHist: [], rawAG: [],
+    dataHist: [], dataAG: [],
+    paramsHist: { alpha: 0.45, l1: 0.012, l2: -1.8e-5, l3: 2.0e-8, l4: 1.9e-10, gradNorm: 1.4e-6 },
+    paramsAG:   { alpha: -0.35, l1: 0.025, l2: -2.2e-5, l3: 1.1e-8, l4: 3.8e-10, gradNorm: 2.1e-6 },
+    statsHist: {}, statsAG: {},
+    eps: 1.0
+};
+
+const mapToPhys = {
+    alpha: idx => 1.80 - (idx / 100) * 2.75,
+    l1:    idx => 0.002 + (idx / 100) * 0.058,
+    l2:    idx => (-10.0 + (idx / 100) * 14.0) * 1e-5,
+    l4:    idx => (0.2 + (idx / 100) * 11.8) * 1e-10
+};
+
+const mapToIdx = {
+    alpha: a  => Math.max(0, Math.min(100, Math.round((1.80 - a) / 2.75 * 100))),
+    l1:    l1 => Math.max(0, Math.min(100, Math.round((l1 - 0.002) / 0.058 * 100))),
+    l2:    l2 => Math.max(0, Math.min(100, Math.round(((l2 * 1e5) + 10.0) / 14.0 * 100))),
+    l4:    l4 => Math.max(0, Math.min(100, Math.round(((l4 * 1e10) - 0.2) / 11.8 * 100)))
+};
+
+function toggleTheme() {
+    document.body.classList.toggle('dark-mode');
+    updateSimulation();
+}
+
+// ============================================================================
+// CARGA DE ARCHIVOS ROBUSTA (CSV, EXCEL Y RESPALDO OFFLINE)
+// ============================================================================
+['hist', 'ag'].forEach(type => {
+    const dz = document.getElementById(`dz-${type}`);
+    dz.addEventListener('dragover', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        dz.style.borderColor = '#2563eb';
+    });
+    dz.addEventListener('dragleave', e => {
+        e.preventDefault();
+        dz.style.borderColor = '';
+    });
+    dz.addEventListener('drop', e => {
+        e.preventDefault();
+        e.stopPropagation();
+        dz.style.borderColor = '';
+        if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+            processUploadedFile(e.dataTransfer.files[0], type);
+        }
+    });
+});
+
+function handleFileUpload(e, type) {
+    if (e.target.files && e.target.files.length > 0) {
+        processUploadedFile(e.target.files[0], type);
+    }
+}
+
+function parseCSVFallback(text) {
+    const lines = text.split(/\r?\n/).filter(l => l.trim() !== '');
+    if (lines.length < 2) return [];
+    const sep = lines[0].includes(';') ? ';' : (lines[0].includes('\t') ? '\t' : ',');
+    const headers = lines[0].split(sep).map(h => h.trim().replace(/^"|"$/g, ''));
+    const rows = [];
+    for (let i = 1; i < lines.length; i++) {
+        const vals = lines[i].split(sep);
+        const obj = {};
+        headers.forEach((h, idx) => {
+            const raw = (vals[idx] || '').trim().replace(/^"|"$/g, '');
+            const num = parseFloat(raw);
+            obj[h] = isNaN(num) ? raw : num;
+        });
+        rows.push(obj);
+    }
+    return rows;
+}
+
+function processUploadedFile(file, type) {
+    const ext = file.name.split('.').pop().toLowerCase();
+    document.getElementById(`status-${type}`).textContent = 'Leyendo archivo...';
+
+    if ((ext === 'xlsx' || ext === 'xls') && typeof XLSX !== 'undefined') {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, { type: 'array' });
+            const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+            const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+            finalizeParsedRows(rows, file.name, type);
+        };
+        reader.readAsArrayBuffer(file);
+    } else if (typeof Papa !== 'undefined') {
+        Papa.parse(file, {
+            header: true,
+            dynamicTyping: true,
+            skipEmptyLines: true,
+            complete: function(res) {
+                finalizeParsedRows(res.data, file.name, type);
+            },
+            error: function() {
+                const reader = new FileReader();
+                reader.onload = evt => finalizeParsedRows(parseCSVFallback(evt.target.result), file.name, type);
+                reader.readAsText(file);
+            }
+        });
+    } else {
+        const reader = new FileReader();
+        reader.onload = evt => finalizeParsedRows(parseCSVFallback(evt.target.result), file.name, type);
+        reader.readAsText(file);
+    }
+}
+
+function finalizeParsedRows(rows, fileName, type) {
+    if (!rows || !rows.length) {
+        alert(`No se encontraron filas válidas en ${fileName}. Verifica que tenga encabezados y datos numéricos.`);
+        document.getElementById(`status-${type}`).textContent = 'Error de formato';
+        return;
+    }
+    if (type === 'hist') state.rawHist = rows; else state.rawAG = rows;
+    const cols = Object.keys(rows[0]);
+    const sel = document.getElementById(`col-${type}`);
+    sel.innerHTML = '';
+    let best = cols[0];
+    cols.forEach(c => {
+        const opt = document.createElement('option');
+        opt.value = c;
+        opt.textContent = c;
+        sel.appendChild(opt);
+        const cl = c.toLowerCase();
+        if (cl.includes('empty') || cl.includes('vacia') || cl.includes('millas') || cl === 'v' || cl.includes('dist')) {
+            best = c;
+        }
+    });
+    sel.value = best;
+    document.getElementById(`status-${type}`).textContent = fileName;
+    reprocessColumn(type);
+}
+
+function reprocessColumn(type) {
+    const rows = type === 'hist' ? state.rawHist : state.rawAG;
+    const col = document.getElementById(`col-${type}`).value;
+    const arr = rows
+        .map(r => {
+            const val = r[col];
+            if (typeof val === 'number') return val;
+            if (typeof val === 'string') return parseFloat(val.replace(/,/g, '').trim());
+            return NaN;
+        })
+        .filter(v => !isNaN(v) && isFinite(v) && v >= 0);
+
+    if (type === 'hist') state.dataHist = arr; else state.dataAG = arr;
+    document.getElementById(`count-${type}`).textContent = `N = ${arr.length.toLocaleString()} registros válidos`;
+    if (arr.length > 5) {
+        runFullCalibration();
+    } else {
+        alert(`La columna "${col}" tiene menos de 5 valores numéricos válidos. Selecciona otra columna en el desplegable.`);
+    }
+}
+
+function loadDemoDatasets() {
+    const hist = [], ag = [];
+    for (let i = 0; i < 2000; i++) {
+        const u = Math.random();
+        if (u < 0.14) hist.push(+(Math.random() * 6).toFixed(2));
+        else if (u < 0.80) hist.push(+(-90 * Math.log(1 - Math.random() * 0.85)).toFixed(2));
+        else hist.push(+(200 + Math.pow(Math.random(), 1.7) * 420).toFixed(2));
+    }
+    for (let i = 0; i < 822; i++) {
+        const u = Math.random();
+        if (u < 0.468) ag.push(0.5);
+        else if (u < 0.730) ag.push(3.0);
+        else if (u < 0.966) ag.push(+(4 + (-42 * Math.log(1 - Math.random() * 0.9))).toFixed(2));
+        else ag.push(+(200 + Math.random() * 320).toFixed(2));
+    }
+    state.dataHist = hist;
+    state.dataAG = ag;
+    ['hist', 'ag'].forEach(t => {
+        document.getElementById(`col-${t}`).innerHTML = '<option value="EMPTY_MILES">EMPTY_MILES</option>';
+    });
+    document.getElementById('status-hist').textContent = 'Demo Histórico (N=2,000)';
+    document.getElementById('status-ag').textContent = 'Demo AG (N=822)';
+    document.getElementById('count-hist').textContent = 'N = 2,000 registros';
+    document.getElementById('count-ag').textContent = 'N = 822 registros';
+    runFullCalibration();
+}
+
+// ============================================================================
+// MOTOR MATEMÁTICO MAXENT Y SENSIBILIDAD FINANCIERA
+// ============================================================================
+function hamiltonian(V, p) {
+    return -p.alpha * Math.log(V + state.eps) + p.l1 * V + p.l2 * V * V + p.l3 * Math.pow(V, 3) + p.l4 * Math.pow(V, 4);
+}
+
+function curvatureH(V, p) {
+    return p.alpha / Math.pow(V + state.eps, 2) + 2 * p.l2 + 6 * p.l3 * V + 12 * p.l4 * V * V;
+}
+
+function evaluateDistribution(p, vMaxGrid = 1500, nPts = 1800) {
+    const dv = vMaxGrid / (nPts - 1);
+    const V = new Float64Array(nPts);
+    const H = new Float64Array(nPts);
+    let minH = Infinity, modeV = 0;
+
+    for (let i = 0; i < nPts; i++) {
+        const v = i * dv;
+        V[i] = v;
+        const h = hamiltonian(v, p);
+        H[i] = h;
+        if (h < minH) { minH = h; modeV = v; }
+    }
+
+    const w = new Float64Array(nPts);
+    let Z_shifted = 0;
+    for (let i = 0; i < nPts; i++) {
+        const val = Math.exp(-(H[i] - minH));
+        w[i] = val;
+        Z_shifted += ((i === 0 || i === nPts - 1) ? 0.5 : 1.0) * val * dv;
+    }
+
+    const pdf = new Float64Array(nPts);
+    let meanV = 0, tail200 = 0;
+    for (let i = 0; i < nPts; i++) {
+        pdf[i] = w[i] / Z_shifted;
+        const mass = ((i === 0 || i === nPts - 1) ? 0.5 : 1.0) * pdf[i] * dv;
+        meanV += V[i] * mass;
+        if (V[i] > 200) tail200 += mass;
+    }
+
+    let localMins = [];
+    if (H[1] > H[0]) localMins.push(0);
+    for (let i = 1; i < nPts - 1; i++) {
+        if (H[i] < H[i - 1] && H[i] < H[i + 1]) localMins.push(V[i]);
+    }
+
+    return { V, H, pdf, dv, modeV, meanV, tail200, localMins, K0: curvatureH(modeV, p) };
+}
+
+function getEffectiveMean(stats, vmax) {
+    let keptMass = 0, truncMean = 0, blockedMass = 0;
+    for (let i = 0; i < stats.V.length; i++) {
+        const m = ((i === 0 || i === stats.V.length - 1) ? 0.5 : 1.0) * stats.pdf[i] * stats.dv;
+        if (stats.V[i] > vmax) blockedMass += m;
+        else { keptMass += m; truncMean += stats.V[i] * m; }
+    }
+    return {
+        effMean: keptMass > 0 ? truncMean / keptMass : stats.meanV,
+        blockedMass
+    };
+}
+
+function computeFinancialSensitivities(idxAlpha, idxL1, idxL2, idxL4, vmax, costPerMi, monthlyTrips, baseEffMean) {
+    const evalStep = (dA, d1, d2, d4) => {
+        const pTest = {
+            alpha: mapToPhys.alpha(Math.min(100, idxAlpha + dA)),
+            l1:    mapToPhys.l1(Math.min(100, idxL1 + d1)),
+            l2:    mapToPhys.l2(Math.min(100, idxL2 + d2)),
+            l3:    state.paramsAG.l3 || 0,
+            l4:    mapToPhys.l4(Math.min(100, idxL4 + d4))
+        };
+        const st = evaluateDistribution(pTest, 1200, 900);
+        const mNew = getEffectiveMean(st, vmax).effMean;
+        const milesDiff = Math.max(0, baseEffMean - mNew);
+        return milesDiff * monthlyTrips;
+    };
+
+    const miA = evalStep(10, 0, 0, 0), miL1 = evalStep(0, 10, 0, 0), miL2 = evalStep(0, 0, 10, 0), miL4 = evalStep(0, 0, 0, 10);
+    return {
+        miAlpha: miA, miL1: miL1, miL2: miL2, miL4: miL4,
+        usdAlpha: miA * costPerMi, usdL1: miL1 * costPerMi, usdL2: miL2 * costPerMi, usdL4: miL4 * costPerMi
+    };
+}
+
+function empiricalMoments(arr) {
+    if (!arr.length) return { mean: 0, mean2: 0, meanLog: 0, std: 0, tail200: 0 };
+    let s1 = 0, s2 = 0, slog = 0, t200 = 0;
+    for (let i = 0; i < arr.length; i++) {
+        const v = arr[i];
+        s1 += v; s2 += v * v; slog += Math.log(v + state.eps);
+        if (v > 200) t200++;
+    }
+    const n = arr.length, mean = s1 / n, mean2 = s2 / n;
+    return { mean, mean2, meanLog: slog / n, std: Math.sqrt(Math.max(0, mean2 - mean * mean)), tail200: t200 / n };
+}
+
+function fitMaxEnt(arr) {
+    const emp = empiricalMoments(arr);
+    const scale = Math.max(10, emp.std || emp.mean);
+    const uArr = arr.map(v => v / scale);
+    const epsU = state.eps / scale;
+
+    let empU = [0, 0, 0, 0, 0];
+    let maxU = 1;
+    uArr.forEach(u => {
+        if (u > maxU) maxU = u;
+        empU[0] += Math.log(u + epsU);
+        empU[1] += u; empU[2] += u * u; empU[3] += u * u * u; empU[4] += u * u * u * u;
+    });
+    empU = empU.map(x => x / uArr.length);
+
+    let th = [0.0, 1.0, 0.0, 0.0, 0.05];
+    const nPts = 550;
+    const uMax = Math.max(8, Math.min(25, maxU * 1.15));
+    const du = uMax / (nPts - 1);
+    let m = [0,0,0,0,0], v = [0,0,0,0,0], gradNorm = 0;
+
+    for (let iter = 1; iter <= 200; iter++) {
+        let minH = Infinity;
+        const H = new Float64Array(nPts);
+        for (let i = 0; i < nPts; i++) {
+            const u = i * du;
+            const h = -th[0]*Math.log(u + epsU) + th[1]*u + th[2]*u*u + th[3]*Math.pow(u,3) + th[4]*Math.pow(u,4);
+            H[i] = h;
+            if (h < minH) minH = h;
+        }
+        let Z = 0;
+        const w = new Float64Array(nPts);
+        for (let i = 0; i < nPts; i++) {
+            w[i] = Math.exp(-(H[i] - minH));
+            Z += ((i===0||i===nPts-1)?0.5:1.0) * w[i] * du;
+        }
+        let teoU = [0, 0, 0, 0, 0];
+        for (let i = 0; i < nPts; i++) {
+            const u = i * du;
+            const mass = ((i===0||i===nPts-1)?0.5:1.0) * (w[i]/Z) * du;
+            teoU[0] += Math.log(u + epsU) * mass;
+            teoU[1] += u * mass; teoU[2] += u * u * mass; teoU[3] += u * u * u * mass; teoU[4] += u * u * u * u * mass;
+        }
+        const g = [teoU[0] - empU[0], empU[1] - teoU[1], empU[2] - teoU[2], empU[3] - teoU[3], empU[4] - teoU[4]];
+        gradNorm = Math.max(...g.map(Math.abs));
+        for (let j = 0; j < 5; j++) {
+            m[j] = 0.85 * m[j] + 0.15 * g[j];
+            v[j] = 0.98 * v[j] + 0.02 * g[j] * g[j];
+            th[j] -= 0.04 * (m[j] / (1 - Math.pow(0.85, iter))) / (Math.sqrt(v[j] / (1 - Math.pow(0.98, iter))) + 1e-8);
+        }
+        th[0] = Math.max(-0.98, Math.min(4.0, th[0]));
+        th[4] = Math.max(1e-4, th[4]);
+    }
+
+    return {
+        alpha: th[0],
+        l1: th[1] / scale,
+        l2: th[2] / Math.pow(scale, 2),
+        l3: th[3] / Math.pow(scale, 3),
+        l4: th[4] / Math.pow(scale, 4),
+        gradNorm
+    };
+}
+
+function runFullCalibration() {
+    if (state.dataHist.length > 5) state.paramsHist = fitMaxEnt(state.dataHist);
+    if (state.dataAG.length > 5)   state.paramsAG   = fitMaxEnt(state.dataAG);
+    state.statsHist = evaluateDistribution(state.paramsHist);
+    state.statsAG   = evaluateDistribution(state.paramsAG);
+    resetSimulatorToAG(true);
+}
+
+function resetSimulatorToAG(trigger = true) {
+    const p = state.paramsAG;
+    document.getElementById('sl-idx-alpha').value = mapToIdx.alpha(p.alpha);
+    document.getElementById('sl-idx-l1').value    = mapToIdx.l1(p.l1);
+    document.getElementById('sl-idx-l2').value    = mapToIdx.l2(p.l2);
+    document.getElementById('sl-idx-l4').value    = mapToIdx.l4(p.l4);
+    if (trigger) updateSimulation();
+}
+
+// ============================================================================
+// ACTUALIZACIÓN DE SIMULADOR FINANCIERO Y SEMÁFORO DE REGIÓN
+// ============================================================================
+function updateSimulation() {
+    const costPerMi    = parseFloat(document.getElementById('sl-cost').value);
+    const monthlyTrips = parseInt(document.getElementById('sl-trips').value);
+    const vmax         = parseFloat(document.getElementById('sl-vmax').value);
+
+    const idxAlpha = parseInt(document.getElementById('sl-idx-alpha').value);
+    const idxL1    = parseInt(document.getElementById('sl-idx-l1').value);
+    const idxL2    = parseInt(document.getElementById('sl-idx-l2').value);
+    const idxL4    = parseInt(document.getElementById('sl-idx-l4').value);
+
+    const alpha = mapToPhys.alpha(idxAlpha);
+    const l1    = mapToPhys.l1(idxL1);
+    const l2    = mapToPhys.l2(idxL2);
+    const l4    = mapToPhys.l4(idxL4);
+
+    document.getElementById('val-cost').textContent      = `$${costPerMi.toFixed(2)} / mi`;
+    document.getElementById('val-trips').textContent     = `${monthlyTrips.toLocaleString()} viajes`;
+    document.getElementById('val-vmax').textContent      = `${vmax} mi`;
+    document.getElementById('val-idx-alpha').textContent = `${idxAlpha} / 100 pts`;
+    document.getElementById('val-idx-l1').textContent    = `${idxL1} / 100 pts`;
+    document.getElementById('val-idx-l2').textContent    = `${idxL2} / 100 pts`;
+    document.getElementById('val-idx-l4').textContent    = `${idxL4} / 100 pts`;
+
+    document.getElementById('tag-alpha').textContent = `(α = ${alpha.toFixed(2)})`;
+    document.getElementById('tag-l1').textContent    = `(λ₁ = ${l1.toFixed(4)})`;
+    document.getElementById('tag-l2').textContent    = `(λ₂ = ${(l2 * 1e5).toFixed(1)}e-5)`;
+    document.getElementById('tag-l4').textContent    = `(λ₄ = ${(l4 * 1e10).toFixed(1)}e-10)`;
+
+    const simP = { alpha, l1, l2, l3: state.paramsAG.l3 || 0, l4 };
+    const simStats = evaluateDistribution(simP);
+    const { effMean, blockedMass } = getEffectiveMean(simStats, vmax);
+
+    const histMean      = state.dataHist.length ? empiricalMoments(state.dataHist).mean : (state.statsHist.meanV || 110);
+    const baseMilesMes  = histMean * monthlyTrips;
+    const baseUsdMes    = baseMilesMes * costPerMi;
+
+    const currMilesMes  = effMean * monthlyTrips;
+    const currUsdMes    = currMilesMes * costPerMi;
+
+    const saveUsdMes    = baseUsdMes - currUsdMes;
+    const savePct       = baseUsdMes > 0 ? (saveUsdMes / baseUsdMes * 100) : 0;
+    const saveUsdAnnual = saveUsdMes * 12;
+
+    document.getElementById('kpi-base-usd').textContent   = `$${Math.round(baseUsdMes).toLocaleString()} USD`;
+    document.getElementById('kpi-base-miles').textContent = `${Math.round(baseMilesMes).toLocaleString()} mi vacías/mes (${histMean.toFixed(1)} mi/viaje)`;
+
+    document.getElementById('kpi-curr-usd').textContent   = `$${Math.round(currUsdMes).toLocaleString()} USD`;
+    document.getElementById('kpi-curr-miles').textContent = `Promedio actual: ${effMean.toFixed(1)} mi/viaje`;
+
+    document.getElementById('kpi-save-usd').textContent   = `${saveUsdMes >= 0 ? '+' : '-'}$${Math.abs(Math.round(saveUsdMes)).toLocaleString()} USD`;
+    document.getElementById('kpi-save-pct').textContent   = `Variación de gasto: ${savePct >= 0 ? '-' : '+'}${Math.abs(savePct).toFixed(1)}%`;
+
+    document.getElementById('kpi-annual-usd').textContent = `${saveUsdAnnual >= 0 ? '+' : '-'}$${Math.abs(Math.round(saveUsdAnnual)).toLocaleString()} USD`;
+
+    const redMiles = baseMilesMes - currMilesMes;
+    const redPct   = baseMilesMes > 0 ? (redMiles / baseMilesMes * 100) : 0;
+    document.getElementById('kpi-op-base').textContent         = `${Math.round(baseMilesMes).toLocaleString()} mi`;
+    document.getElementById('kpi-op-base-sub').textContent     = `Promedio: ${histMean.toFixed(1)} mi/viaje`;
+    document.getElementById('kpi-op-curr').textContent         = `${Math.round(currMilesMes).toLocaleString()} mi`;
+    document.getElementById('kpi-op-curr-sub').textContent     = `Promedio: ${effMean.toFixed(1)} mi/viaje`;
+    document.getElementById('kpi-op-red').textContent          = `${redMiles >= 0 ? '−' : '+'}${Math.abs(Math.round(redMiles)).toLocaleString()} mi`;
+    document.getElementById('kpi-op-red-sub').textContent      = `${redPct >= 0 ? 'Reducción' : 'Aumento'}: ${Math.abs(redPct).toFixed(1)}% vs. histórico`;
+    document.getElementById('kpi-op-blocked').textContent      = `${(blockedMass * 100).toFixed(1)}%`;
+    document.getElementById('kpi-op-blocked-sub').textContent  = `Traslados vacíos > ${vmax} mi`;
+
+    const sens = computeFinancialSensitivities(idxAlpha, idxL1, idxL2, idxL4, vmax, costPerMi, monthlyTrips, effMean);
+
+    updateRegionBanner(simP, simStats, sens, vmax, effMean);
+    updateSummaryTable(histMean, effMean, baseUsdMes, currUsdMes);
+    renderCharts(simP, simStats, sens, vmax);
+    runMatrixEvaluator(simP, vmax, costPerMi);
+}
+
+function updateRegionBanner(p, stats, sens, vmax, effMean) {
+    const banner = document.getElementById('region-banner');
+    const title  = document.getElementById('reg-title');
+    const badge  = document.getElementById('reg-badge');
+    const desc   = document.getElementById('reg-desc');
+    const action = document.getElementById('reg-action');
+
+    const levers = [
+        { name: 'Penalización por Distancia Vacía', mi: sens.miL1, usd: sens.usdL1, tip: 'endurecer la regla de asignación para priorizar cargas de retorno cercanas.' },
+        { name: 'Agilidad de Reenganche en Patio', mi: sens.miAlpha, usd: sens.usdAlpha, tip: 'agilizar la asignación inmediata en terminal para que el tractor no salga vacío.' },
+        { name: 'Estabilidad de Flota Regional', mi: sens.miL2, usd: sens.usdL2, tip: 'equilibrar los corredores regionales para evitar viajes intermedios improductivos.' },
+        { name: 'Freno a Traslados Extremos', mi: sens.miL4, usd: sens.usdL4, tip: 'mantener el bloqueo estricto contra reposicionamientos mayores a 200 millas.' }
+    ].sort((a, b) => b.mi - a.mi);
+    const best = levers[0];
+    const gain = `${Math.round(best.mi).toLocaleString()} mi vacías menos al mes por cada +10 pts`;
+    const usdTag = `<span class="econ-only"> (≈ $${Math.round(best.usd).toLocaleString()} USD/mes)</span>`;
+
+    banner.className = 'region-banner';
+
+    if (stats.localMins.length > 1) {
+        banner.classList.add('red');
+        badge.textContent = 'ALERTA: FLOTA FRAGMENTADA (DOBLE RÉGIMEN)';
+        title.textContent = 'Región Crítica — Riesgo de Operación Polarizada';
+        desc.textContent = `Los parámetros actuales dividen la operación en dos grupos (valles en ${stats.localMins.map(x => x.toFixed(0) + ' mi').join(' y ')}): una parte de la flota es muy eficiente, pero otra queda atrapada en traslados vacíos largos.`;
+        action.textContent = `Recomendación Operativa: Sube "Estabilidad de Flota Regional" y reduce "Límite Máximo V_max" por debajo de ${Math.max(80, Math.round(stats.localMins[1] * 0.75))} mi para unificar la operación.`;
+    } else if (effMean <= 48 && p.alpha < 0) {
+        banner.classList.add('green');
+        badge.textContent = 'REGIÓN ÓPTIMA — MÍNIMAS MILLAS VACÍAS';
+        title.textContent = 'Región de Alta Compactación (Encadenamiento Cercano a Cero)';
+        desc.innerHTML = `La flota opera con promedio de ${effMean.toFixed(1)} mi vacías/viaje. La palanca con mayor efecto es "${best.name}": ${gain}.${usdTag}`;
+        action.textContent = `Recomendación Operativa: Mantener V_max = ${vmax} mi como política fija de despacho y ${best.tip}`;
+    } else if (stats.K0 < 1e-4) {
+        banner.classList.add('amber');
+        badge.textContent = 'REGIÓN DE ALTA VOLATILIDAD DE MILLAS VACÍAS';
+        title.textContent = 'Región Sensible — Riesgo de Disparo en Millas Vacías';
+        desc.innerHTML = `El equilibrio actual es frágil: pequeñas variaciones en la demanda pueden elevar las millas vacías. "${best.name}" es la palanca con mayor efecto: ${gain}.${usdTag}`;
+        action.textContent = `Recomendación Operativa: Estabilizar la operación enfocándose en ${best.tip}`;
+    } else {
+        banner.classList.add('blue');
+        badge.textContent = 'REGIÓN ESTABLE — CONTROL PREDECIBLE';
+        title.textContent = 'Región Operativa Estable (Margen de Optimización Disponible)';
+        desc.innerHTML = `La flota mantiene un promedio estable de ${effMean.toFixed(1)} mi vacías/viaje. "${best.name}" es tu palanca más efectiva: ${gain}.${usdTag}`;
+        action.textContent = `Recomendación Operativa: Para minimizar millas vacías, prioriza ${best.tip}`;
+    }
+}
+
+function getLayout(title, xTitle, yTitle) {
+    const isDark = document.body.classList.contains('dark-mode');
+    return {
+        title: { text: title, font: { size: 12, color: isDark ? '#f8fafc' : '#0f172a' } },
+        paper_bgcolor: 'rgba(0,0,0,0)',
+        plot_bgcolor: 'rgba(0,0,0,0)',
+        font: { color: isDark ? '#cbd5e1' : '#334155', size: 10.5 },
+        margin: { t: 32, r: 14, b: 40, l: 52 },
+        xaxis: { title: xTitle, gridcolor: isDark ? '#334155' : '#e2e8f0', automargin: true },
+        yaxis: { title: yTitle, gridcolor: isDark ? '#334155' : '#e2e8f0', automargin: true },
+        legend: { orientation: 'h', y: -0.25 },
+        autosize: true
+    };
+}
+
+function renderCharts(simP, simStats, sens, vmax) {
+    if (typeof Plotly === 'undefined') return;
+    const maxIdx = Math.min(simStats.V.length, Math.floor(380 / simStats.dv));
+    const vSlice = Array.from(simStats.V.slice(0, maxIdx));
+    const pctSlice = Array.from(simStats.pdf.slice(0, maxIdx)).map(d => d * 10 * 100);
+    const hSlice = Array.from(simStats.H.slice(0, maxIdx));
+
+    const keptX = [], keptY = [], cutX = [], cutY = [];
+    for (let i = 0; i < vSlice.length; i++) {
+        if (vSlice[i] <= vmax) { keptX.push(vSlice[i]); keptY.push(pctSlice[i]); }
+        else { cutX.push(vSlice[i]); cutY.push(pctSlice[i]); }
+    }
+    const tracesPDF = [
+        { x: keptX, y: keptY, name: 'Permitido (≤ V_max)', fill: 'tozeroy', type: 'scatter', line: { color: '#0d9488', width: 2.2 } },
+        { x: cutX, y: cutY, name: 'Bloqueado (> V_max)', fill: 'tozeroy', type: 'scatter', line: { color: '#dc2626', width: 2 } }
+    ];
+    if (state.statsHist.V) {
+        tracesPDF.push({
+            x: Array.from(state.statsHist.V.slice(0, maxIdx)),
+            y: Array.from(state.statsHist.pdf.slice(0, maxIdx)).map(d => d * 10 * 100),
+            name: 'Operación Histórica',
+            type: 'scatter',
+            line: { color: '#1e40af', width: 1.8, dash: 'dash' }
+        });
+    }
+    Plotly.newPlot('chart-pdf', tracesPDF, getLayout('Distribución de Viajes (% por tramo de 10 mi)', 'Distancia Vacía [mi]', '% de la Flota'), { responsive: true, displayModeBar: false });
+
+    const eLabels = ['Freno Extremos', 'Estabilidad Flota', 'Agilidad Patio', 'Penalización Vacío'];
+    const colorsE = ['#3b82f6', '#6366f1', '#0d9488', '#059669'];
+    const miVals = [sens.miL4, sens.miL2, sens.miAlpha, sens.miL1].map(v => Math.round(v));
+    Plotly.newPlot('chart-elas', [{
+        x: miVals, y: eLabels, type: 'bar', orientation: 'h',
+        marker: { color: colorsE },
+        text: miVals.map(v => `−${v.toLocaleString()} mi/mes`),
+        textposition: 'auto'
+    }], getLayout('Millas Vacías Evitadas por +10 pts de Mejora', 'Millas vacías evitadas (mi / mes)', ''), { responsive: true, displayModeBar: false });
+
+    const eVals = [sens.usdL4, sens.usdL2, sens.usdAlpha, sens.usdL1].map(v => Math.round(v));
+    Plotly.newPlot('chart-elas-usd', [{
+        x: eVals, y: eLabels, type: 'bar', orientation: 'h',
+        marker: { color: colorsE },
+        text: eVals.map(v => `+$${v.toLocaleString()}/mes`),
+        textposition: 'auto'
+    }], getLayout('Ahorro Mensual por +10 pts de Mejora', 'Ahorro Adicional (USD / mes)', ''), { responsive: true, displayModeBar: false });
+
+    Plotly.newPlot('chart-ham', [
+        { x: vSlice, y: hSlice, name: 'Fricción Operativa', type: 'scatter', line: { color: '#1e40af', width: 2.4 } },
+        { x: [simStats.modeV], y: [hamiltonian(simStats.modeV, simP)], name: `Punto Típico (${simStats.modeV.toFixed(1)} mi)`, mode: 'markers', marker: { color: '#d97706', size: 10, symbol: 'diamond' } }
+    ], getLayout('Curva de Fricción Operativa por Distancia', 'Distancia Vacía [mi]', 'Índice de Fricción'), { responsive: true, displayModeBar: false });
+}
+
+// ============================================================================
+// EVALUADOR ECONÓMICO DE ASIGNACIÓN C^{N x N} (HÚNGARO)
+// ============================================================================
+function runMatrixEvaluator(p, vmax, costPerMi) {
+    const N = 20;
+    const pool = state.dataHist.length ? state.dataHist : [8, 25, 65, 110, 185, 240, 15, 48, 92, 160];
+    const Vmat = Array.from({ length: N }, () => new Float64Array(N));
+    const Cmat = Array.from({ length: N }, () => new Float64Array(N));
+    let prunedCount = 0;
+    const totalArcs = N * (N - 1);
+
+    for (let i = 0; i < N; i++) {
+        const forced1 = (i + 1) % N;
+        const forced2 = (i + 2) % N;
+        for (let j = 0; j < N; j++) {
+            if (i === j) {
+                Vmat[i][j] = 1e6; Cmat[i][j] = 1e6;
+            } else if (j === forced1 || j === forced2) {
+                const v = 3 + ((i * 7 + j * 13) % Math.max(5, Math.floor(vmax * 0.6)));
+                Vmat[i][j] = v;
+                Cmat[i][j] = hamiltonian(v, p);
+            } else {
+                const v = Math.max(1, pool[(i * 19 + j * 29) % pool.length] * (0.7 + 0.6 * ((i + j) % 4) / 3));
+                Vmat[i][j] = v;
+                if (v > vmax) {
+                    prunedCount++;
+                    Cmat[i][j] = 5e4 + v;
+                } else {
+                    Cmat[i][j] = hamiltonian(v, p);
+                }
+            }
+        }
+    }
+
+    const assign = solveHungarian(Cmat);
+    let totalMiles = 0;
+    for (let i = 0; i < N; i++) totalMiles += Vmat[i][assign[i]];
+
+    const batchCostUSD = totalMiles * costPerMi;
+    const prunedPct = (prunedCount / totalArcs * 100).toFixed(1);
+    document.getElementById('matrix-sub').innerHTML = `Rutas largas bloqueadas: ${prunedPct}% | Millas vacías óptimas del lote (${N} viajes): ${Math.round(totalMiles).toLocaleString()} mi (${(totalMiles / N).toFixed(1)} mi/viaje)<span class="econ-only"> | Costo óptimo: $${Math.round(batchCostUSD).toLocaleString()} USD</span>`;
+
+    if (typeof Plotly === 'undefined') return;
+    const zDisplay = Vmat.map((row, i) => Array.from(row).map((v, j) => (i === j || v > vmax) ? null : v));
+    Plotly.newPlot('chart-matrix', [
+        { z: zDisplay, type: 'heatmap', colorscale: 'Blues', reversescale: true, showscale: false },
+        { x: assign, y: Array.from({ length: N }, (_, i) => i), mode: 'markers', name: 'Asignación Óptima', marker: { color: '#dc2626', size: 8, symbol: 'x' } }
+    ], getLayout(`Millas Vacías por Enlace Permitido (mi) — Lote ${N}×${N}`, 'Servicio Destino', 'Servicio Origen'), { responsive: true, displayModeBar: false });
+}
+
+function solveHungarian(costMatrix) {
+    const n = costMatrix.length;
+    const u = new Float64Array(n + 1), v = new Float64Array(n + 1);
+    const p = new Int32Array(n + 1), way = new Int32Array(n + 1);
+    for (let i = 1; i <= n; i++) {
+        p[0] = i;
+        let j0 = 0;
+        const minv = new Float64Array(n + 1).fill(Infinity);
+        const used = new Uint8Array(n + 1);
+        do {
+            used[j0] = 1;
+            const i0 = p[j0];
+            let delta = Infinity, j1 = 0;
+            for (let j = 1; j <= n; j++) {
+                if (!used[j]) {
+                    const cur = costMatrix[i0 - 1][j - 1] - u[i0] - v[j];
+                    if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+                    if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+                }
+            }
+            for (let j = 0; j <= n; j++) {
+                if (used[j]) { u[p[j]] += delta; v[j] -= delta; }
+                else minv[j] -= delta;
+            }
+            j0 = j1;
+        } while (p[j0] !== 0);
+        do {
+            const j1 = way[j0];
+            p[j0] = p[j1];
+            j0 = j1;
+        } while (j0 !== 0);
+    }
+    const ans = new Array(n);
+    for (let j = 1; j <= n; j++) ans[p[j] - 1] = j - 1;
+    return ans;
+}
+
+function updateSummaryTable(histMean, effMean, baseUsdMes, currUsdMes) {
+    const costPerMi    = parseFloat(document.getElementById('sl-cost').value);
+    const monthlyTrips = parseInt(document.getElementById('sl-trips').value);
+    const agMean       = state.dataAG.length ? empiricalMoments(state.dataAG).mean : (state.statsAG.meanV || 26.8);
+    const agUsdMes     = agMean * monthlyTrips * costPerMi;
+
+    document.getElementById('grad-norm').textContent = `||∇J||∞ = ${state.paramsAG.gradNorm.toExponential(2)}`;
+    const pctDiff = histMean > 0 ? ((effMean - histMean) / histMean * 100) : 0;
+    const dMi = (effMean - histMean) * monthlyTrips;
+    const sgn = x => (x >= 0 ? '+' : '-');
+    const fmt = x => Math.abs(Math.round(x)).toLocaleString();
+
+    const rows = [
+        ['Promedio de Millas Vacías por Viaje', `${histMean.toFixed(1)} mi`, `${agMean.toFixed(1)} mi`, `${effMean.toFixed(1)} mi`, `${pctDiff >= 0 ? '+' : ''}${pctDiff.toFixed(1)}%`],
+        ['Millas Vacías Totales (Mensual)', `${Math.round(histMean * monthlyTrips).toLocaleString()} mi`, `${Math.round(agMean * monthlyTrips).toLocaleString()} mi`, `${Math.round(effMean * monthlyTrips).toLocaleString()} mi`, `${sgn(dMi)}${fmt(dMi)} mi`],
+        ['Millas Vacías Totales (Anualizado)', `${Math.round(histMean * monthlyTrips * 12).toLocaleString()} mi`, `${Math.round(agMean * monthlyTrips * 12).toLocaleString()} mi`, `${Math.round(effMean * monthlyTrips * 12).toLocaleString()} mi`, `${sgn(dMi)}${fmt(dMi * 12)} mi`]
+    ];
+    const econRows = [
+        ['Costo Operativo Mensual', `$${Math.round(baseUsdMes).toLocaleString()}`, `$${Math.round(agUsdMes).toLocaleString()}`, `$${Math.round(currUsdMes).toLocaleString()}`, `${currUsdMes <= baseUsdMes ? '-' : '+'}$${Math.abs(Math.round(baseUsdMes - currUsdMes)).toLocaleString()}`],
+        ['Costo Operativo Anualizado', `$${Math.round(baseUsdMes * 12).toLocaleString()}`, `$${Math.round(agUsdMes * 12).toLocaleString()}`, `$${Math.round(currUsdMes * 12).toLocaleString()}`, `${currUsdMes <= baseUsdMes ? '-' : '+'}$${Math.abs(Math.round((baseUsdMes - currUsdMes) * 12)).toLocaleString()}`]
+    ];
+    const toHtml = rs => rs.map(r => `
+        <tr><td><strong>${r[0]}</strong></td><td class="mono">${r[1]}</td><td class="mono">${r[2]}</td><td class="mono">${r[3]}</td><td class="mono" style="font-weight:700;">${r[4]}</td></tr>
+    `).join('');
+    document.getElementById('summary-table-body').innerHTML = toHtml(rows);
+    document.getElementById('summary-econ-body').innerHTML = toHtml(econRows);
+}
+
+function exportReportJSON() {
+    const data = {
+        fecha: new Date().toISOString(),
+        resultados_millas_vacias: {
+            viajes_mensuales: parseInt(document.getElementById('sl-trips').value),
+            promedio_historico_mi_viaje: document.getElementById('kpi-op-base-sub').textContent,
+            promedio_proyectado_mi_viaje: document.getElementById('kpi-op-curr-sub').textContent,
+            millas_evitadas_mensuales: document.getElementById('kpi-op-red').textContent
+        },
+        supuestos_financieros: {
+            costo_usd_milla: parseFloat(document.getElementById('sl-cost').value),
+            viajes_mensuales: parseInt(document.getElementById('sl-trips').value),
+            corte_vmax_mi: parseFloat(document.getElementById('sl-vmax').value)
+        },
+        calibracion_historico: state.paramsHist,
+        calibracion_geneticos: state.paramsAG
+    };
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+    a.download = 'reporte_financiero_transmex.json';
+    a.click();
+}
+
+// Re-renderizar MathJax cuando se abre el acordeón técnico
+document.getElementById('math-details').addEventListener('toggle', function() {
+    if (this.open && window.MathJax && MathJax.typesetPromise) {
+        MathJax.typesetPromise([this]);
+    }
+});
+
+window.addEventListener('resize', () => {
+    ['chart-pdf', 'chart-elas', 'chart-elas-usd', 'chart-ham', 'chart-matrix'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el && el.data && typeof Plotly !== 'undefined') Plotly.Plots.resize(el);
+    });
+});
+
+window.addEventListener('DOMContentLoaded', () => {
+    loadDemoDatasets();
+});
+
+function toggleEconomics() {
+    const container = document.getElementById('main-container');
+    const btn = document.getElementById('btn-toggle-econ');
+    const isHidden = container.classList.toggle('econ-hidden');
+    btn.textContent = isHidden ? 'Mostrar Parte Económica' : 'Ocultar Parte Económica';
+    if (!isHidden && typeof Plotly !== 'undefined') {
+        setTimeout(() => {
+            const el = document.getElementById('chart-elas-usd');
+            if (el && el.data) Plotly.Plots.resize(el);
+        }, 60);
+    }
+}
+</script>
+</body>
+</html>
